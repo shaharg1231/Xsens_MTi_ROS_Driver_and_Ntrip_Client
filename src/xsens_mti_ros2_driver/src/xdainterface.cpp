@@ -281,6 +281,14 @@ void XdaInterface::registerPublishers()
 		RCLCPP_INFO(m_node->get_logger(), "Subscribing to /rtcm rostopic");
 	}
 
+	// Representative Motion (RepMo) in-run magnetic calibration services.
+	using std_srvs::srv::Trigger;
+	m_repMoStartService = m_node->create_service<Trigger>("~/repmo_start",
+		[this](const Trigger::Request::SharedPtr, Trigger::Response::SharedPtr response) { startRepMo(*response); });
+	m_repMoStopService = m_node->create_service<Trigger>("~/repmo_stop",
+		[this](const Trigger::Request::SharedPtr, Trigger::Response::SharedPtr response) { stopRepMo(*response); });
+	m_repMoStoreService = m_node->create_service<Trigger>("~/repmo_store",
+		[this](const Trigger::Request::SharedPtr, Trigger::Response::SharedPtr response) { storeRepMo(*response); });
 }
 
 bool XdaInterface::connectDevice()
@@ -670,11 +678,67 @@ void XdaInterface::rtcmCallback(const mavros_msgs::msg::RTCM::SharedPtr msg)
 }
 
 
+void XdaInterface::startRepMo(std_srvs::srv::Trigger::Response &response)
+{
+	m_repMoResultValid = false;
+	response.success = m_device->startRepresentativeMotion();
+	response.message = response.success ? "RepMo started" : "RepMo start failed: not acknowledged by the sensor";
+}
+
+
+void XdaInterface::stopRepMo(std_srvs::srv::Trigger::Response &response)
+{
+	m_repMoResultValid = false;
+	// Blocks until the sensor replies (SDK timeout 3.5 s); no data is published meanwhile.
+	const XsIccRepMotionResult result = m_device->stopRepresentativeMotion();
+
+	// The SDK returns an all-zero result when it got no valid reply.
+	if (result.dimension() == 0 && result.status() == 0)
+	{
+		response.success = false;
+		response.message = "RepMo stop failed: no result from the sensor";
+		return;
+	}
+
+	// status: 0 = OK, 1 = too much disturbance, 2 = not enough data, 3 = both
+	response.success = result.status() == 0;
+	m_repMoResultValid = response.success;
+	response.message = "RepMo stopped: score=" + std::to_string(result.ddtAccuracy()) +
+		" dimension=" + std::to_string(result.dimension()) +
+		" status=" + std::to_string(result.status());
+}
+
+
+void XdaInterface::storeRepMo(std_srvs::srv::Trigger::Response &response)
+{
+	// Only store a result the sensor itself reported as OK.
+	if (!m_repMoResultValid)
+	{
+		response.success = false;
+		response.message = "RepMo store refused: the last repmo_stop did not return status=0";
+		return;
+	}
+
+	// The sensor only accepts a store in config mode, so no data is published meanwhile.
+	stopMeasurement();
+	const bool stored = m_device->storeIccResults();
+	const bool resumed = startMeasurement();
+
+	response.success = stored && resumed;
+	response.message = std::string(stored ? "RepMo result stored" : "RepMo store failed: not acknowledged by the sensor") +
+		(resumed ? ", measurement resumed" : ", MEASUREMENT NOT RESUMED: restart the driver");
+}
+
+
 void XdaInterface::close()
 {
 	m_manualGyroBiasTimer.reset();
 	m_manualGyroBiasSubscriber.reset();
 	m_rtcmSubscription.reset();
+	m_repMoStartService.reset();
+	m_repMoStopService.reset();
+	m_repMoStoreService.reset();
+	m_repMoResultValid = false;
 
 	if (m_device != nullptr)
 	{

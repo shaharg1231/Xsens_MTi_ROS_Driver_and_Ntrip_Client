@@ -17,6 +17,7 @@ find_package(diagnostic_msgs REQUIRED)
 find_package(tf2 REQUIRED)
 find_package(tf2_ros REQUIRED)
 find_package(std_msgs REQUIRED)
+find_package(std_srvs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
@@ -115,6 +116,7 @@ if(COMMAND ament_target_dependencies)
 		tf2
 		tf2_ros
 		std_msgs
+		std_srvs
 		geometry_msgs
 		sensor_msgs
 		nav_msgs
@@ -133,6 +135,7 @@ else()
 		${lifecycle_msgs_TARGETS}
 		${diagnostic_msgs_TARGETS}
 		${std_msgs_TARGETS}
+		${std_srvs_TARGETS}
 		${geometry_msgs_TARGETS}
 		${sensor_msgs_TARGETS}
 		${nav_msgs_TARGETS}
