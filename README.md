@@ -359,6 +359,31 @@ The 16 ms default makes the kernel hand over data in bursts. That adds latency a
 
 The equivalent one-off command, for comparison, is `setserial /dev/ttyUSB0 low_latency`. Using the parameter means the driver applies it on every start, including after a replug.
 
+## Representative Motion (RepMo) Services
+
+The driver offers three `std_srvs/srv/Trigger` services to run the sensor's Representative Motion in-run magnetic calibration without stopping the node. The names are relative to the node, so with the default node name they are:
+
+| service                       | action                                                                                   |
+| ----------------------------- | ---------------------------------------------------------------------------------------- |
+| /xsens_mti_node/repmo_start   | start Representative Motion                                                              |
+| /xsens_mti_node/repmo_stop    | stop Representative Motion and return the result: `score`, `dimension` and `status`      |
+| /xsens_mti_node/repmo_store   | store the result in the sensor's non-volatile memory                                     |
+
+```sh
+ros2 service call /xsens_mti_node/repmo_start std_srvs/srv/Trigger
+# move the sensor through the motion it will see in use
+ros2 service call /xsens_mti_node/repmo_stop std_srvs/srv/Trigger
+ros2 service call /xsens_mti_node/repmo_store std_srvs/srv/Trigger
+```
+
+### Behaviour
+
+- **Start.** `success` is false when the sensor does not acknowledge the command.
+- **Stop.** `message` carries the sensor's reply, for example `RepMo stopped: score=1.020000 dimension=3 status=0`. `success` is false when the sensor does not reply, or when `status` is not 0 (1 = too much disturbance, 2 = not enough data, 3 = both). No data is published while the driver waits for the reply, which the SDK limits to 3.5 s.
+- **Store.** Refused, without interrupting the data stream, unless the last `repmo_stop` returned `status=0` and a score below 2. The closer the score is to 1, the better. The sensor only accepts a store in config mode, so the driver leaves measurement mode, stores, and resumes measurement. No data is published meanwhile. `message` says whether the sensor acknowledged the store and whether measurement resumed.
+- **After a store.** The driver repeats its start-up gyro bias estimation, so keep the sensor still for about 6 seconds. With `enable_logging: true` a new log file is started.
+- **Persistence.** A store replaces the magnetic calibration parameters saved in the sensor.
+
 ## Troubleshooting
 
 - Refer to the [README.txt](./src/xsens_mti_ros2_driver/README.txt)

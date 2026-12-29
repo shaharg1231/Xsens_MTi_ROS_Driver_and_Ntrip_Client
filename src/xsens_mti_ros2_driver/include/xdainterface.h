@@ -40,8 +40,10 @@
 #include <xstypes/xsportinfo.h>
 #include <xstypes/xsstring.h>
 #include "std_msgs/msg/empty.hpp"
+#include <std_srvs/srv/trigger.hpp>
 
 #include <chrono>
+#include <cmath>
 #include <memory>
 
 struct XsControl;
@@ -88,6 +90,9 @@ private:
 	bool configureSensorSettings();
 	bool configureDualAntenna();
 	bool manualGyroBiasEstimation(uint16_t sleep, uint16_t duration);
+	void startRepMo(std_srvs::srv::Trigger::Response &response);
+	void stopRepMo(std_srvs::srv::Trigger::Response &response);
+	void storeRepMo(std_srvs::srv::Trigger::Response &response);
 
 	XsControl *m_control;
 	XsDevice *m_device;
@@ -100,6 +105,11 @@ private:
 	rclcpp::TimerBase::SharedPtr m_manualGyroBiasTimer;
 	rclcpp::Subscription<std_msgs::msg::Empty>::SharedPtr m_manualGyroBiasSubscriber;
 	rclcpp::Subscription<mavros_msgs::msg::RTCM>::SharedPtr m_rtcmSubscription;
+	// Representative Motion (RepMo) services
+	rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr m_repMoStartService;
+	rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr m_repMoStopService;
+	rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr m_repMoStoreService;
+	float m_repMoScore = NAN;  // score of the last RepMo stop, NAN unless it returned status 0
 	std::shared_ptr<XsensDiagnostics> m_diagnostics;
 };
 
