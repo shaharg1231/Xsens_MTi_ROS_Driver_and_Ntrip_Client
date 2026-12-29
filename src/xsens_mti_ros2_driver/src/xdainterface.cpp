@@ -600,11 +600,16 @@ void XdaInterface::setupManualGyroBiasEstimation()
     bool enable_manual_gyro_bias = false;
 	//assign default value {10,3} to manual_gyro_bias_param
     std::vector<long int>  manual_gyro_bias_param = {10, 3};
+	// delay in milliseconds between a 'gyro_bias_trigger' message and the start of the MGBE, 0 for no delay
+	int64_t manual_gyro_bias_trigger_delay_ms = 500;
 	// Guarded, because this runs again on every lifecycle activation.
 	if (!m_node->has_parameter("enable_manual_gyro_bias"))
 		m_node->declare_parameter("enable_manual_gyro_bias", enable_manual_gyro_bias);
 	if (!m_node->has_parameter("manual_gyro_bias_param"))
 		m_node->declare_parameter("manual_gyro_bias_param",manual_gyro_bias_param);
+	if (!m_node->has_parameter("manual_gyro_bias_trigger_delay_ms"))
+		m_node->declare_parameter("manual_gyro_bias_trigger_delay_ms", manual_gyro_bias_trigger_delay_ms);
+	m_node->get_parameter("manual_gyro_bias_trigger_delay_ms", manual_gyro_bias_trigger_delay_ms);
 
 	if(m_node->get_parameter("enable_manual_gyro_bias", enable_manual_gyro_bias) && m_node->get_parameter("manual_gyro_bias_param", manual_gyro_bias_param))
 	{
@@ -626,6 +631,17 @@ void XdaInterface::setupManualGyroBiasEstimation()
 					RCLCPP_INFO(m_node->get_logger(), "Duration is less than 2 seconds, setting it to 2 seconds.");
 					duration = 2;
 				}
+				if (manual_gyro_bias_trigger_delay_ms < 0)
+				{
+					RCLCPP_INFO(m_node->get_logger(), "Trigger delay is negative, setting it to 0 milliseconds.");
+					manual_gyro_bias_trigger_delay_ms = 0;
+				}
+				if (manual_gyro_bias_trigger_delay_ms > 65535)
+				{
+					RCLCPP_INFO(m_node->get_logger(), "Trigger delay is more than 65535 milliseconds, setting it to 65535 milliseconds.");
+					manual_gyro_bias_trigger_delay_ms = 65535;
+				}
+				const uint16_t trigger_delay = static_cast<uint16_t>(manual_gyro_bias_trigger_delay_ms);
 
 				// Start the timer for MGBE with the retrieved parameters
 				if (event_interval > 0) {
@@ -638,10 +654,10 @@ void XdaInterface::setupManualGyroBiasEstimation()
 				// Start the subscriber for MGBE with the retrieved parameters
 				m_manualGyroBiasSubscriber = m_node->create_subscription<std_msgs::msg::Empty>(
 				    "gyro_bias_trigger", 10,
-					[this, duration](const std_msgs::msg::Empty::SharedPtr msg) { this->manualGyroBiasEstimation(500, duration); }
+					[this, duration, trigger_delay](const std_msgs::msg::Empty::SharedPtr msg) { this->manualGyroBiasEstimation(trigger_delay, duration); }
 				);
 
-				RCLCPP_INFO(m_node->get_logger(), "Manual Gyro Bias Estimation enabled. Interval: %d seconds, Duration: %d seconds.", event_interval, duration);
+				RCLCPP_INFO(m_node->get_logger(), "Manual Gyro Bias Estimation enabled. Interval: %d seconds, Duration: %d seconds, Trigger delay: %u milliseconds.", event_interval, duration, static_cast<unsigned int>(trigger_delay));
 				event_interval += duration;
 			}
 			else
