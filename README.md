@@ -380,7 +380,7 @@ ros2 service call /xsens_mti_node/repmo_store std_srvs/srv/Trigger
 
 - **Start.** `success` is false when the sensor does not acknowledge the command.
 - **Stop.** `message` carries the sensor's reply, for example `RepMo stopped: score=1.020000 dimension=3 status=0`. `success` is false when the sensor does not reply, or when `status` is not 0 (1 = too much disturbance, 2 = not enough data, 3 = both). No data is published while the driver waits for the reply, which the SDK limits to 3.5 s.
-- **Store.** Refused, without interrupting the data stream, unless the last `repmo_stop` returned `status=0`. The driver does not judge the score, so check it yourself before storing. The sensor only accepts a store in config mode, so the driver leaves measurement mode, stores, and resumes measurement. No data is published meanwhile. `message` says whether the sensor acknowledged the store and whether measurement resumed.
+- **Store.** Refused, without interrupting the data stream, unless the last `repmo_stop` returned `status=0` and a score below 2. The closer the score is to 1, the better. The sensor only accepts a store in config mode, so the driver leaves measurement mode, stores, and resumes measurement. No data is published meanwhile. `message` says whether the sensor acknowledged the store and whether measurement resumed.
 - **After a store.** The driver repeats its start-up gyro bias estimation, so keep the sensor still for about 6 seconds. With `enable_logging: true` a new log file is started.
 - **Persistence.** A store replaces the magnetic calibration parameters saved in the sensor.
 

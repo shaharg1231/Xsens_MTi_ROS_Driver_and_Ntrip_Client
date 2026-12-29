@@ -43,6 +43,7 @@
 #include <std_srvs/srv/trigger.hpp>
 
 #include <chrono>
+#include <cmath>
 #include <memory>
 
 struct XsControl;
@@ -108,7 +109,7 @@ private:
 	rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr m_repMoStartService;
 	rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr m_repMoStopService;
 	rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr m_repMoStoreService;
-	bool m_repMoResultValid = false;  // true once the last RepMo stop returned status 0
+	float m_repMoScore = NAN;  // score of the last RepMo stop, NAN unless it returned status 0
 	std::shared_ptr<XsensDiagnostics> m_diagnostics;
 };
 

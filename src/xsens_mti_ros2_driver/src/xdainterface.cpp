@@ -680,7 +680,7 @@ void XdaInterface::rtcmCallback(const mavros_msgs::msg::RTCM::SharedPtr msg)
 
 void XdaInterface::startRepMo(std_srvs::srv::Trigger::Response &response)
 {
-	m_repMoResultValid = false;
+	m_repMoScore = NAN;
 	response.success = m_device->startRepresentativeMotion();
 	response.message = response.success ? "RepMo started" : "RepMo start failed: not acknowledged by the sensor";
 }
@@ -688,7 +688,7 @@ void XdaInterface::startRepMo(std_srvs::srv::Trigger::Response &response)
 
 void XdaInterface::stopRepMo(std_srvs::srv::Trigger::Response &response)
 {
-	m_repMoResultValid = false;
+	m_repMoScore = NAN;
 	// Blocks until the sensor replies (SDK timeout 3.5 s); no data is published meanwhile.
 	const XsIccRepMotionResult result = m_device->stopRepresentativeMotion();
 
@@ -702,7 +702,8 @@ void XdaInterface::stopRepMo(std_srvs::srv::Trigger::Response &response)
 
 	// status: 0 = OK, 1 = too much disturbance, 2 = not enough data, 3 = both
 	response.success = result.status() == 0;
-	m_repMoResultValid = response.success;
+	if (response.success)
+		m_repMoScore = result.ddtAccuracy();
 	response.message = "RepMo stopped: score=" + std::to_string(result.ddtAccuracy()) +
 		" dimension=" + std::to_string(result.dimension()) +
 		" status=" + std::to_string(result.status());
@@ -711,11 +712,14 @@ void XdaInterface::stopRepMo(std_srvs::srv::Trigger::Response &response)
 
 void XdaInterface::storeRepMo(std_srvs::srv::Trigger::Response &response)
 {
-	// Only store a result the sensor itself reported as OK.
-	if (!m_repMoResultValid)
+	// Only store a result the sensor reported as OK and whose score is below 2.
+	// The closer the score is to 1 the better; the sensor itself applies no limit.
+	if (!(m_repMoScore < 2.0f))
 	{
 		response.success = false;
-		response.message = "RepMo store refused: the last repmo_stop did not return status=0";
+		response.message = std::isnan(m_repMoScore) ?
+			"RepMo store refused: the last repmo_stop did not return status=0" :
+			"RepMo store refused: score=" + std::to_string(m_repMoScore) + " is not below 2";
 		return;
 	}
 
@@ -738,7 +742,7 @@ void XdaInterface::close()
 	m_repMoStartService.reset();
 	m_repMoStopService.reset();
 	m_repMoStoreService.reset();
-	m_repMoResultValid = false;
+	m_repMoScore = NAN;
 
 	if (m_device != nullptr)
 	{
